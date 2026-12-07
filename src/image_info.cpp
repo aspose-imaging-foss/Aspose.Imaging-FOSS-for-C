@@ -3,6 +3,7 @@
 
 #include <cstdlib>
 #include <limits>
+#include <string_view>
 
 namespace aspose::imaging {
 namespace {
@@ -15,6 +16,63 @@ using Bytes = std::span<const std::uint8_t>;
 std::optional<std::int32_t> positive(std::int64_t value) noexcept {
     if (value <= 0 || value > std::numeric_limits<std::int32_t>::max()) return std::nullopt;
     return static_cast<std::int32_t>(value);
+}
+
+void read_jpeg(Bytes data, ImageInfo& info) noexcept {
+    std::size_t pos = 2; // Skip the start-of-image marker.
+    while (pos < data.size()) {
+        while (pos < data.size() && data[pos] != 0xff) ++pos;
+        while (pos < data.size() && data[pos] == 0xff) ++pos;
+        if (pos == data.size()) return;
+
+        const auto marker = data[pos++];
+        if (marker == 0x01 || (marker >= 0xd0 && marker <= 0xd9)) continue;
+        if (data.size() - pos < 2) return;
+        const auto length = be16(data, pos); // Includes the length field itself.
+        if (length < 2 || marker == 0xda) return;
+
+        const bool start_of_frame = marker >= 0xc0 && marker <= 0xcf &&
+                                    marker != 0xc4 && marker != 0xc8 && marker != 0xcc;
+        if (start_of_frame) {
+            if (data.size() - pos < 7) return;
+            info.bit_depth = positive(data[pos + 2]);
+            info.height = positive(be16(data, pos + 3)); // Zero indicates deferred height.
+            info.width = positive(be16(data, pos + 5));
+            info.frame_count = 1;
+            return;
+        }
+
+        if (length > data.size() - pos) return;
+        pos += length;
+    }
+}
+
+std::string_view chunk_type(Bytes data, std::size_t offset) noexcept {
+    return {reinterpret_cast<const char*>(data.data() + offset), 4};
+}
+
+void read_png(Bytes data, ImageInfo& info) noexcept {
+    if (data.size() < 25 || be32(data, 8) != 13 || chunk_type(data, 12) != "IHDR") return;
+    info.width = positive(be32(data, 16));
+    info.height = positive(be32(data, 20));
+    info.bit_depth = positive(data[24]);
+
+    if (data.size() < 33) return;
+    auto chunks = data.subspan(33); // First chunk after IHDR and its CRC.
+    while (chunks.size() >= 8) {
+        const auto type = chunk_type(chunks, 4);
+        if (type == "IDAT") {
+            info.frame_count = 1;
+            return;
+        }
+        const auto length = be32(chunks, 0);
+        if (type == "IEND" || chunks.size() < 12 || length > chunks.size() - 12) return;
+        if (type == "acTL") {
+            if (length == 8) info.frame_count = positive(be32(chunks, 8));
+            return;
+        }
+        chunks = chunks.subspan(std::size_t{12} + length);
+    }
 }
 
 void read_bmp(Bytes data, ImageInfo& info) noexcept {
@@ -78,6 +136,8 @@ void read_wmf(Bytes data, ImageInfo& info) noexcept {
 ImageInfo probe(std::span<const std::uint8_t> data) noexcept {
     ImageInfo info{detect_format(data)};
     switch (info.format) {
+    case ImageFormat::Jpeg: read_jpeg(data, info); break;
+    case ImageFormat::Png: read_png(data, info); break;
     case ImageFormat::Bmp: read_bmp(data, info); break;
     case ImageFormat::Ico: read_ico(data, info); break;
     case ImageFormat::Psd: read_psd(data, info); break;

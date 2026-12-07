@@ -21,6 +21,8 @@ Include `<aspose/imaging/image_info.hpp>` and call `probe(bytes)` to get an `Ima
 
 | Format | Available metadata |
 | --- | --- |
+| JPEG | Dimensions, sample precision and one frame from the first start-of-frame marker. A deferred height is unknown. |
+| PNG/APNG | Dimensions and bit depth from IHDR. A complete acTL before the first IDAT supplies the animation frame count. Reaching IDAT first indicates one frame. |
 | BMP | Dimensions, bits per pixel and one frame. Supports OS/2 core headers and top-down bitmaps. |
 | ICO | Dimensions and bit depth of the first entry, plus the declared image count. A zero dimension byte denotes 256 pixels. |
 | PSD | Dimensions, bits per channel and one frame. |
@@ -41,7 +43,7 @@ ctest --test-dir build -C Release --output-on-failure
 | --- | --- | --- |
 | 1 (complete) | CMake library and byte-span format detector | Match the C# detector on all 14 formats, short signatures, overlapping signatures and ISO brand boundaries. |
 | 2 (complete) | Optional metadata fields and fixed-layout formats | Verify BMP, ICO, PSD, EMF and WMF dimensions, depth, counts and missing fields. |
-| 3 | JPEG and PNG/APNG metadata | Verify marker and chunk traversal, deferred JPEG height and APNG frame counts. |
+| 3 (complete) | JPEG and PNG/APNG metadata | Verify marker and chunk traversal, deferred JPEG height and APNG frame counts. |
 | 4 | GIF and WebP metadata | Verify palettes, sub-blocks, RIFF padding and frame counts on truncated animations. |
 | 5 | TIFF and DjVu documents | Verify both TIFF byte orders, directory cycles, bundled documents and page counts. |
 | 6 | DICOM metadata | Verify transfer syntaxes, pixel dimensions and stopping before pixel data. |

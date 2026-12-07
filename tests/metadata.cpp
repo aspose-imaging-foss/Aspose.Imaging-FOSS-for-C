@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string_view>
+#include <vector>
 
 namespace {
 using aspose::imaging::ImageInfo;
@@ -19,6 +20,82 @@ void expect(Bytes bytes, ImageInfo expected, std::string_view label) {
         std::cerr << label << " failed at length " << bytes.size() << '\n';
         std::exit(EXIT_FAILURE);
     }
+}
+
+void jpeg_markers() {
+    const ImageInfo expected{Jpeg, 0x456, 0x123, 12, 1};
+    for (auto code : {0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf}) {
+        std::array<std::uint8_t, 11> header{0xff, 0xd8, 0xff, static_cast<std::uint8_t>(code),
+                                           0, 11, 12, 1, 0x23, 4, 0x56};
+        expect(header, expected, "JPEG frame header");
+        expect(Bytes(header).first(10), {Jpeg}, "truncated SOF width");
+        header[7] = header[8] = 0;
+        expect(header, {Jpeg, 0x456, nullopt, 12, 1}, "deferred JPEG height");
+    }
+
+    // APP1 contains a false SOF. The actual progressive frame follows padding,
+    // a restart marker and three length-bearing markers in the SOF code range.
+    std::vector<std::uint8_t> data{0xff, 0xd8, 0xff, 0xe1, 0, 202, 0xff, 0xc0, 0, 7, 1, 0, 1, 0, 1};
+    data.resize(206);
+    data.insert(data.end(), {0, 0xff, 0xff, 0xd0, 0xff, 0x01});
+    for (auto code : {0xc4, 0xc8, 0xcc}) {
+        data.insert(data.end(), {0xff, static_cast<std::uint8_t>(code), 0, 4, 0xff, 0xc0});
+    }
+    data.insert(data.end(), {0xff, 0xc2, 0, 7, 12, 1, 0x23, 4, 0x56});
+    expect(data, expected, "skip JPEG segment payloads");
+
+    data[3] = 0xda;
+    expect(data, {Jpeg}, "stop at start of scan");
+    data[3] = 0xe1;
+    data[5] = 1;
+    expect(data, {Jpeg}, "invalid segment length");
+    data[4] = 0xff;
+    expect(data, {Jpeg}, "segment exceeds input");
+}
+
+void png_chunks() {
+    std::vector<std::uint8_t> ihdr{0x89, 'P', 'N', 'G', 13, 10, 26, 10,
+        0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, 12, 0, 0, 0, 7, 8};
+    const ImageInfo dimensions{Png, 12, 7, 8, nullopt};
+    expect(Bytes(ihdr).first(24), {Png}, "truncated IHDR");
+    expect(ihdr, dimensions, "readable IHDR fields");
+    auto invalid = ihdr;
+    invalid[11] = 12;
+    expect(invalid, {Png}, "invalid IHDR length");
+    invalid = ihdr;
+    invalid[12] = 'i';
+    expect(invalid, {Png}, "missing initial IHDR");
+    invalid = ihdr;
+    invalid[16] = 0x80;
+    invalid[24] = 0;
+    expect(invalid, {Png, nullopt, 7, nullopt, nullopt}, "independent IHDR fields");
+
+    ihdr.resize(33);
+    auto data = ihdr;
+    data.insert(data.end(), {0, 0, 0, 4, 't', 'E', 'X', 't', 'I', 'D', 'A', 'T', 0, 0, 0, 0});
+    const auto control = data.size();
+    data.insert(data.end(), {0, 0, 0, 8, 'a', 'c', 'T', 'L', 0, 0, 0, 3, 0, 0, 0, 9, 0, 0, 0, 0});
+    expect(data, {Png, 12, 7, 8, 3}, "APNG frames independent of play count");
+    expect(Bytes(data).first(data.size() - 1), dimensions, "missing acTL CRC byte");
+    data[control + 11] = 0;
+    expect(data, dimensions, "zero APNG frame count");
+    data[control + 11] = 3;
+    data[control + 8] = 0x80;
+    expect(data, dimensions, "out-of-range frame count");
+    data[control + 3] = 7;
+    data[control + 8] = 0;
+    expect(data, dimensions, "invalid acTL length");
+
+    data = ihdr;
+    data.insert(data.end(), {0xff, 0xff, 0xff, 0xff, 'I', 'D', 'A', 'T'});
+    data.insert(data.end(), {0, 0, 0, 8, 'a', 'c', 'T', 'L', 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0});
+    expect(data, {Png, 12, 7, 8, 1}, "first IDAT precedes acTL");
+    data[37] = 't';
+    expect(data, dimensions, "oversized ancillary chunk");
+    data = ihdr;
+    data.insert(data.end(), {0, 0, 0, 0, 'I', 'E', 'N', 'D', 0, 0, 0, 0});
+    data.insert(data.end(), {0, 0, 0, 0, 'I', 'D', 'A', 'T'});
+    expect(data, dimensions, "IEND before frame count");
 }
 
 void bmp_headers() {
@@ -90,6 +167,8 @@ void metafiles() {
 } // namespace
 
 int main() {
+    jpeg_markers();
+    png_chunks();
     bmp_headers();
     icon_and_psd();
     metafiles();
