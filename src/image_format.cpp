@@ -1,4 +1,5 @@
 #include <aspose/imaging/image_format.hpp>
+#include "header_values.hpp"
 
 #include <algorithm>
 #include <array>
@@ -21,8 +22,7 @@ ImageFormat file_type(std::string_view header, std::span<const std::uint8_t> byt
     if (major == "avif" || major == "avis") {
         return ImageFormat::Avif;
     }
-    const auto size = (std::uint32_t{bytes[0]} << 24) | (std::uint32_t{bytes[1]} << 16) |
-                      (std::uint32_t{bytes[2]} << 8) | bytes[3];
+    const auto size = detail::be32(bytes, 0);
     const auto end = size == 0 ? header.size() : std::min<std::size_t>(size, header.size());
     for (std::size_t offset = 16; offset + 4 <= end; offset += 4) {
         auto brand = header.substr(offset, 4);

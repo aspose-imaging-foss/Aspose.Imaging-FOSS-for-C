@@ -1,6 +1,6 @@
 # Aspose.Imaging FOSS for C++
 
-A staged C++20 port of the [C# image header library at revision 0f8899ff](https://github.com/aspose-imaging-foss/Aspose.Imaging.Foss/tree/0f8899ff8372f6fd5b0d374a1c6b532b7c4cf92f). Stage 1 provides in-memory format detection for PNG (including APNG), JPEG, GIF, BMP, WebP, ICO, TIFF, PSD, EMF, WMF, DICOM, DjVu, AVIF and HEIC.
+A staged C++20 port of the [C# image header library at revision 0f8899ff](https://github.com/aspose-imaging-foss/Aspose.Imaging.Foss/tree/0f8899ff8372f6fd5b0d374a1c6b532b7c4cf92f). The library provides in-memory format detection for PNG (including APNG), JPEG, GIF, BMP, WebP, ICO, TIFF, PSD, EMF, WMF, DICOM, DjVu, AVIF and HEIC.
 
 ## Usage
 
@@ -17,6 +17,16 @@ int main() {
 }
 ```
 
+Include `<aspose/imaging/image_info.hpp>` and call `probe(bytes)` to get an `ImageInfo`. Its `width`, `height`, `bit_depth` and `frame_count` fields are independently optional. Missing or out-of-range values use `std::nullopt`. A partial header can still identify the format.
+
+| Format | Available metadata |
+| --- | --- |
+| BMP | Dimensions, bits per pixel and one frame. Supports OS/2 core headers and top-down bitmaps. |
+| ICO | Dimensions and bit depth of the first entry, plus the declared image count. A zero dimension byte denotes 256 pixels. |
+| PSD | Dimensions, bits per channel and one frame. |
+| EMF | Dimensions from inclusive device bounds and one frame. |
+| WMF | Placeable headers with nonzero units per inch give dimensions at 96 DPI and one frame. Standard headers identify the format only. |
+
 Build and test with CMake 3.20 or later and a C++20 compiler.
 
 ```sh
@@ -30,7 +40,7 @@ ctest --test-dir build -C Release --output-on-failure
 | Stage | Deliverable | Acceptance check |
 | --- | --- | --- |
 | 1 (complete) | CMake library and byte-span format detector | Match the C# detector on all 14 formats, short signatures, overlapping signatures and ISO brand boundaries. |
-| 2 | Optional metadata fields and fixed-layout formats | Verify BMP, ICO, PSD, EMF and WMF dimensions, depth, counts and missing fields. |
+| 2 (complete) | Optional metadata fields and fixed-layout formats | Verify BMP, ICO, PSD, EMF and WMF dimensions, depth, counts and missing fields. |
 | 3 | JPEG and PNG/APNG metadata | Verify marker and chunk traversal, deferred JPEG height and APNG frame counts. |
 | 4 | GIF and WebP metadata | Verify palettes, sub-blocks, RIFF padding and frame counts on truncated animations. |
 | 5 | TIFF and DjVu documents | Verify both TIFF byte orders, directory cycles, bundled documents and page counts. |
