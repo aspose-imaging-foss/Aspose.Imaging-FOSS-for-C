@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.20)
+project(AsposeImagingFoss LANGUAGES CXX)
+
+add_library(aspose_imaging STATIC src/image_format.cpp)
+add_library(aspose::imaging ALIAS aspose_imaging)
+target_compile_features(aspose_imaging PUBLIC cxx_std_20)
+target_include_directories(aspose_imaging PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+set_target_properties(aspose_imaging PROPERTIES CXX_EXTENSIONS OFF)
+
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    include(CTest)
+    if(BUILD_TESTING)
+        add_executable(detection_tests tests/detection.cpp)
+        target_link_libraries(detection_tests PRIVATE aspose::imaging)
+        add_test(NAME detection COMMAND detection_tests)
+    endif()
+endif()
