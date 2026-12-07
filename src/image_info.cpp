@@ -1,22 +1,18 @@
 #include <aspose/imaging/image_info.hpp>
+#include "documents.hpp"
 #include "header_values.hpp"
 
 #include <cstdlib>
-#include <limits>
-#include <string_view>
 
 namespace aspose::imaging {
 namespace {
+using detail::chunk_type;
+using detail::positive;
 using detail::be16;
 using detail::be32;
 using detail::le16;
 using detail::le32;
 using Bytes = std::span<const std::uint8_t>;
-
-std::optional<std::int32_t> positive(std::int64_t value) noexcept {
-    if (value <= 0 || value > std::numeric_limits<std::int32_t>::max()) return std::nullopt;
-    return static_cast<std::int32_t>(value);
-}
 
 void read_jpeg(Bytes data, ImageInfo& info) noexcept {
     std::size_t pos = 2; // Skip the start-of-image marker.
@@ -45,10 +41,6 @@ void read_jpeg(Bytes data, ImageInfo& info) noexcept {
         if (length > data.size() - pos) return;
         pos += length;
     }
-}
-
-std::string_view chunk_type(Bytes data, std::size_t offset) noexcept {
-    return {reinterpret_cast<const char*>(data.data() + offset), 4};
 }
 
 void read_png(Bytes data, ImageInfo& info) noexcept {
@@ -238,6 +230,8 @@ ImageInfo probe(std::span<const std::uint8_t> data) noexcept {
     case ImageFormat::Png: read_png(data, info); break;
     case ImageFormat::Gif: read_gif(data, info); break;
     case ImageFormat::WebP: read_webp(data, info); break;
+    case ImageFormat::Tiff: detail::read_tiff(data, info); break;
+    case ImageFormat::DjVu: detail::read_djvu(data, info); break;
     case ImageFormat::Bmp: read_bmp(data, info); break;
     case ImageFormat::Ico: read_ico(data, info); break;
     case ImageFormat::Psd: read_psd(data, info); break;

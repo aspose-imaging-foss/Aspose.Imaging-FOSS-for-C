@@ -25,6 +25,8 @@ Include `<aspose/imaging/image_info.hpp>` and call `probe(bytes)` to get an `Ima
 | PNG/APNG | Dimensions and bit depth from IHDR. A complete acTL before the first IDAT supplies the animation frame count. Reaching IDAT first indicates one frame. |
 | GIF | Logical screen dimensions and the number of complete image descriptors encountered. A descriptor counts even when its image data is truncated. |
 | WebP | Dimensions from VP8, VP8L or VP8X. Static images report one frame. Animated images report a count when the declared RIFF is complete and contains a valid animation header followed by frame chunks. |
+| TIFF | Dimensions and bits per sample from the first image directory in either byte order. Distinct directories are counted as pages up to a limit of 65,536. |
+| DjVu | Dimensions from a page INFO chunk. Single-page files report one page. Complete bundled documents count embedded DJVU pages and skip dictionaries and thumbnails. The page count is unknown for indirect or truncated multipage documents. |
 | BMP | Dimensions, bits per pixel and one frame. Supports OS/2 core headers and top-down bitmaps. |
 | ICO | Dimensions and bit depth of the first entry, plus the declared image count. A zero dimension byte denotes 256 pixels. |
 | PSD | Dimensions, bits per channel and one frame. |
@@ -47,7 +49,7 @@ ctest --test-dir build -C Release --output-on-failure
 | 2 (complete) | Optional metadata fields and fixed-layout formats | Verify BMP, ICO, PSD, EMF and WMF dimensions, depth, counts and missing fields. |
 | 3 (complete) | JPEG and PNG/APNG metadata | Verify marker and chunk traversal, deferred JPEG height and APNG frame counts. |
 | 4 (complete) | GIF and WebP metadata | Verify palettes, sub-blocks, RIFF padding and frame counts on truncated animations. |
-| 5 | TIFF and DjVu documents | Verify both TIFF byte orders, directory cycles, bundled documents and page counts. |
+| 5 (complete) | TIFF and DjVu documents | Verify both TIFF byte orders, directory cycles, bundled documents and page counts. |
 | 6 | DICOM metadata | Verify transfer syntaxes, pixel dimensions and stopping before pixel data. |
 | 7 | AVIF and HEIC metadata | Verify primary item associations, fallback dimensions and 64-bit box sizes. |
 | 8 | File paths and synchronous streams | Verify short reads, I/O errors and seeking past large payloads. |
