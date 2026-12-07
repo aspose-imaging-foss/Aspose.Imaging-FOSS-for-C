@@ -75,6 +75,104 @@ void read_png(Bytes data, ImageInfo& info) noexcept {
     }
 }
 
+std::size_t gif_palette_size(std::uint8_t flags) noexcept {
+    return (flags & 0x80) == 0 ? 0 : (6u << (flags & 7));
+}
+
+// Each sub-block has a one-byte length. Zero terminates the series.
+bool skip_gif_subblocks(Bytes& blocks) noexcept {
+    while (!blocks.empty()) {
+        const auto length = blocks.front();
+        blocks = blocks.subspan(1);
+        if (length == 0) return true;
+        if (length > blocks.size()) return false;
+        blocks = blocks.subspan(length);
+    }
+    return false;
+}
+
+void read_gif(Bytes data, ImageInfo& info) noexcept {
+    if (data.size() < 13) return;
+    info.width = positive(le16(data, 6));
+    info.height = positive(le16(data, 8));
+    const auto start = 13 + gif_palette_size(data[10]);
+    if (start > data.size()) return;
+    auto blocks = data.subspan(start);
+    std::int64_t frames = 0;
+    while (!blocks.empty()) {
+        std::size_t skip;
+        if (blocks.front() == 0x21) {
+            skip = 2; // Extension introducer and label.
+        } else if (blocks.front() == 0x2c && blocks.size() >= 10) {
+            ++frames; // A complete descriptor counts even if the image data is truncated.
+            skip = 10 + gif_palette_size(blocks[9]) + 1; // Include the LZW code size.
+        } else {
+            break;
+        }
+        if (skip > blocks.size()) break;
+        blocks = blocks.subspan(skip);
+        if (!skip_gif_subblocks(blocks)) break;
+    }
+    info.frame_count = positive(frames);
+}
+
+std::optional<std::int32_t> webp_frames(Bytes data) noexcept {
+    const auto riff_end = std::uint64_t{8} + le32(data, 4);
+    const std::uint64_t vp8x_size = le32(data, 16);
+    const auto start = 20 + vp8x_size + vp8x_size % 2;
+    if (vp8x_size < 10 || start > riff_end || riff_end > data.size()) return std::nullopt;
+
+    auto chunks = data.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(riff_end - start));
+    bool has_animation_header = false;
+    std::int32_t frames = 0;
+    while (!chunks.empty()) {
+        if (chunks.size() < 8) return std::nullopt;
+        const auto type = chunk_type(chunks, 0);
+        const std::uint64_t size = le32(chunks, 4);
+        const auto advance = 8 + size + size % 2;
+        if (advance > chunks.size()) return std::nullopt;
+        if (type == "ANIM") {
+            if (has_animation_header || size != 6) return std::nullopt;
+            has_animation_header = true;
+        } else if (type == "ANMF") {
+            if (!has_animation_header || size < 24) return std::nullopt;
+            ++frames;
+        }
+        chunks = chunks.subspan(static_cast<std::size_t>(advance));
+    }
+    return positive(frames);
+}
+
+std::int32_t le24(Bytes data, std::size_t pos) noexcept {
+    return le16(data, pos) | (std::int32_t{data[pos + 2]} << 16);
+}
+
+void read_webp(Bytes data, ImageInfo& info) noexcept {
+    if (data.size() < 16) return;
+    const auto type = chunk_type(data, 12);
+    if (type == "VP8 ") {
+        if (data.size() < 30 || data[23] != 0x9d || data[24] != 1 || data[25] != 0x2a) return;
+        info.width = positive(le16(data, 26) & 0x3fff);
+        info.height = positive(le16(data, 28) & 0x3fff);
+    } else if (type == "VP8L") {
+        if (data.size() < 25 || data[20] != 0x2f) return;
+        const auto packed = le32(data, 21);
+        info.width = 1 + (packed & 0x3fff);
+        info.height = 1 + ((packed >> 14) & 0x3fff);
+    } else if (type == "VP8X") {
+        if (data.size() < 30) return;
+        info.width = 1 + le24(data, 24);
+        info.height = 1 + le24(data, 27);
+        if ((data[20] & 2) != 0) {
+            info.frame_count = webp_frames(data);
+            return;
+        }
+    } else {
+        return;
+    }
+    info.frame_count = 1;
+}
+
 void read_bmp(Bytes data, ImageInfo& info) noexcept {
     // Detection guarantees the complete DIB size field.
     if (le32(data, 14) == 12) {
@@ -138,6 +236,8 @@ ImageInfo probe(std::span<const std::uint8_t> data) noexcept {
     switch (info.format) {
     case ImageFormat::Jpeg: read_jpeg(data, info); break;
     case ImageFormat::Png: read_png(data, info); break;
+    case ImageFormat::Gif: read_gif(data, info); break;
+    case ImageFormat::WebP: read_webp(data, info); break;
     case ImageFormat::Bmp: read_bmp(data, info); break;
     case ImageFormat::Ico: read_ico(data, info); break;
     case ImageFormat::Psd: read_psd(data, info); break;

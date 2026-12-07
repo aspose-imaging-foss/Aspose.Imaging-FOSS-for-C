@@ -98,6 +98,110 @@ void png_chunks() {
     expect(data, dimensions, "IEND before frame count");
 }
 
+void gif_blocks() {
+    std::vector<std::uint8_t> data{'G', 'I', 'F', '8', '9', 'a', 40, 0, 20, 0, 0x81, 0, 0};
+    data.reserve(320);
+    const ImageInfo screen{Gif, 40, 20};
+    expect(Bytes(data).first(12), {Gif}, "partial GIF logical screen");
+    expect(data, screen, "dimensions before global palette");
+    data.insert(data.end(), 12, 0x2c); // Global palette with apparent image markers.
+    data.insert(data.end(), {0x21, 0xfe, 255});
+    data.insert(data.end(), 255, 0x2c);
+    data.insert(data.end(), {2, 0x3b, 0x21, 0});
+    expect(data, screen, "extension sub-blocks");
+    const std::array<std::uint8_t, 10> descriptor{0x2c, 0, 0, 0, 0, 3, 0, 2, 0, 0x80};
+    data.insert(data.end(), descriptor.begin(), descriptor.end());
+    expect(Bytes(data).first(data.size() - 1), screen, "incomplete GIF descriptor");
+    const ImageInfo one{Gif, 40, 20, nullopt, 1};
+    expect(data, one, "descriptor before missing local palette");
+    data.insert(data.end(), 6, 0x2c);
+    data.insert(data.end(), {2, 3, 0x21, 0x2c, 0x3b, 0}); // Code size and image sub-blocks.
+    for (auto stop : {0x3b, 0x55}) {
+        auto stopped = data;
+        stopped.push_back(static_cast<std::uint8_t>(stop));
+        stopped.insert(stopped.end(), descriptor.begin(), descriptor.end());
+        expect(stopped, one, "GIF trailer or unknown block stops traversal");
+    }
+    data.insert(data.end(), descriptor.begin(), descriptor.end());
+    expect(data, {Gif, 40, 20, nullopt, 2}, "two descriptors with truncated final frame");
+}
+
+using Buffer = std::vector<std::uint8_t>;
+
+void put_le32(Buffer& data, std::size_t pos, std::uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i) {
+        data[pos + i] = static_cast<std::uint8_t>(value >> (8 * i));
+    }
+}
+
+void append_chunk(Buffer& file, std::string_view type, const Buffer& payload) {
+    file.insert(file.end(), type.begin(), type.end());
+    const auto size_offset = file.size();
+    file.resize(size_offset + 4);
+    put_le32(file, size_offset, static_cast<std::uint32_t>(payload.size()));
+    file.insert(file.end(), payload.begin(), payload.end());
+    if (payload.size() % 2 != 0) file.push_back(0);
+    put_le32(file, 4, static_cast<std::uint32_t>(file.size() - 8));
+}
+
+void webp_headers() {
+    const Buffer riff{'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P'};
+    auto lossy = riff;
+    append_chunk(lossy, "VP8 ", {0, 0, 0, 0x9d, 1, 0x2a, 1, 0xc0, 0x34, 0x82});
+    expect(lossy, {WebP, 1, 0x234, nullopt, 1}, "VP8 ignores scale bits");
+    expect(Bytes(lossy).first(29), {WebP}, "partial VP8 header");
+    lossy[23] = 0;
+    expect(lossy, {WebP}, "invalid VP8 start code");
+
+    auto lossless = riff;
+    append_chunk(lossless, "VP8L", {0x2f, 0, 0, 0, 0});
+    put_le32(lossless, 21, 0xf0000000u | (345u << 14) | 920u);
+    expect(Bytes(lossless).first(25), {WebP, 921, 346, nullopt, 1}, "VP8L packed dimensions");
+    expect(Bytes(lossless).first(24), {WebP}, "partial VP8L header");
+    lossless[20] = 0;
+    expect(lossless, {WebP}, "invalid VP8L signature");
+
+    auto extended = riff;
+    append_chunk(extended, "VP8X", {0, 0, 0, 0, 0, 0, 1, 255, 255, 255, 0});
+    expect(extended, {WebP, 65537, 16777216, nullopt, 1}, "24-bit canvas dimensions");
+    extended[20] = 2;
+    const ImageInfo canvas{WebP, 65537, 16777216};
+    expect(extended, canvas, "animated canvas without frames");
+    auto early_frame = extended;
+    append_chunk(early_frame, "ANMF", Buffer(24));
+    expect(early_frame, canvas, "frame before animation header");
+    auto bad_header = extended;
+    append_chunk(bad_header, "ANIM", Buffer(5));
+    append_chunk(bad_header, "ANMF", Buffer(24));
+    expect(bad_header, canvas, "wrong animation header size");
+
+    append_chunk(extended, "ANIM", Buffer(6));
+    auto duplicate = extended;
+    append_chunk(duplicate, "ANIM", Buffer(6));
+    append_chunk(duplicate, "ANMF", Buffer(24));
+    expect(duplicate, canvas, "duplicate animation header");
+    auto short_frame = extended;
+    append_chunk(short_frame, "ANMF", Buffer(23));
+    expect(short_frame, canvas, "undersized frame");
+
+    append_chunk(extended, "XMP ", {42});
+    append_chunk(extended, "ANMF", Buffer(24));
+    append_chunk(extended, "ANMF", Buffer(25));
+    const ImageInfo two{WebP, 65537, 16777216, nullopt, 2};
+    expect(extended, two, "odd-sized padded chunks and two frames");
+    expect(Bytes(extended).first(extended.size() - 1), canvas, "truncated RIFF");
+    auto no_pad = extended;
+    no_pad.pop_back();
+    put_le32(no_pad, 4, static_cast<std::uint32_t>(no_pad.size() - 8));
+    expect(no_pad, canvas, "missing frame padding inside RIFF");
+    const auto end = extended.size();
+    append_chunk(extended, "ANMF", Buffer(24));
+    put_le32(extended, 4, static_cast<std::uint32_t>(end - 8));
+    expect(extended, two, "ignore bytes beyond RIFF");
+    put_le32(extended, 16, 0xffffffffu);
+    expect(extended, canvas, "oversized VP8X chunk");
+}
+
 void bmp_headers() {
     std::array<std::uint8_t, 30> data{'B', 'M'};
     data[14] = 12;
@@ -169,9 +273,11 @@ void metafiles() {
 int main() {
     jpeg_markers();
     png_chunks();
+    gif_blocks();
+    webp_headers();
     bmp_headers();
     icon_and_psd();
     metafiles();
     expect({}, {Unknown}, "empty input");
-    expect(std::array<std::uint8_t, 6>{'G', 'I', 'F', '8', '9', 'a'}, {Gif}, "format-only probe");
+    expect(std::array<std::uint8_t, 6>{'G', 'I', 'F', '8', '9', 'a'}, {Gif}, "GIF signature alone");
 }
