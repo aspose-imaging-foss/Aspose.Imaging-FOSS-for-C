@@ -1,4 +1,4 @@
-#include <aspose/imaging/image_info.hpp>
+#include <aspose/imaging/async_input.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -109,6 +109,11 @@ void sparse_and_errors() {
     std::istream stream(&input);
     auto info = probe(stream);
     check(info.frame_count == 3 && info.width == 20 && input.bytes_read < 160, "seek over large chunk");
+    input.bytes_read = 0;
+    auto async_stream = std::make_shared<std::istream>(&input);
+    auto async_info = probe_async(async_stream).get();
+    check(async_info.frame_count == 3 && async_info.width == 20 && input.bytes_read < 160,
+          "async seek over large chunk");
     input.fail_seek = true;
     expect_io_failure([&] { (void)probe(stream); }, "seek failure missing");
     input.fail_seek = false;
@@ -133,12 +138,18 @@ void files() {
     } cleanup{dir};
     const auto path = dir / "image header.bin";
     expect_io_failure([&] { (void)probe_file(path); }, "missing file accepted");
+    expect_io_failure([&] { (void)probe_file_async(path).get(); }, "missing async file accepted");
     {
         std::ofstream out(path, std::ios::binary);
         out.exceptions(std::ios::badbit | std::ios::failbit);
         out << png();
     }
     const auto info = probe_file(path);
+    const auto async_info = probe_file_async(path).get();
+    check(detect_format_file_async(path).get() == info.format && async_info.format == info.format &&
+          async_info.width == info.width && async_info.height == info.height &&
+          async_info.bit_depth == info.bit_depth && async_info.frame_count == info.frame_count,
+          "asynchronous file metadata");
     check(detect_format_file(path) == ImageFormat::Png && info.format == ImageFormat::Png &&
           info.width == 20 && info.height == 15 && info.bit_depth == 8 && !info.frame_count,
           "probing a truncated image by path");

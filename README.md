@@ -52,6 +52,21 @@ Seekable streams are read from the beginning. The probe uses the stream length a
 
 The caller retains ownership of the stream. Its position may change. File-open failures, failed seeks and an unexpected EOF inside a known-length input raise `std::ios_base::failure`. Exceptions from the stream buffer propagate to the caller. Truncated image headers return the metadata available within the input.
 
+### Asynchronous probing and cancellation
+
+Include `<aspose/imaging/async_input.hpp>`. The file functions `probe_file_async` and `detect_format_file_async` take a path by value. The stream functions `probe_async` and `detect_format_async` take a `std::shared_ptr<std::istream>`. Each call starts a worker and returns a `std::future`. The worker keeps the stream alive until it finishes. Keep custom stream buffers alive for the same period and wait for completion before using the same stream again.
+
+```cpp
+#include <aspose/imaging/async_input.hpp>
+
+aspose::imaging::ImageInfo inspect(const std::filesystem::path& path, std::stop_token stop) {
+    auto result = aspose::imaging::probe_file_async(path, stop);
+    return result.get();
+}
+```
+
+The optional token comes from a `std::stop_source`. Call `request_stop()` on that source to cancel. A pre-cancelled call leaves the stream position intact and skips opening the file. Cancellation is cooperative. An in-flight blocking stream operation returns before the worker can observe cancellation. `get()` reports cancellation as a `std::system_error` with code `std::errc::operation_canceled` and propagates I/O errors. Destroying the last future for a running worker can wait for completion.
+
 Build and test with CMake 3.20 or later and a C++20 compiler.
 
 ```sh
@@ -72,5 +87,5 @@ ctest --test-dir build -C Release --output-on-failure
 | 6 (complete) | DICOM metadata | Verify transfer syntaxes, pixel dimensions and stopping before pixel data. |
 | 7 (complete) | AVIF and HEIC metadata | Verify primary item associations, fallback dimensions and 64-bit box sizes. |
 | 8 (complete) | File paths and synchronous streams | Verify short reads, I/O errors and seeking past large payloads. |
-| 9 | Asynchronous I/O and cancellation | Verify cancellation before and during reads, reader lifetime and parity with synchronous results. |
+| 9 (complete) | Asynchronous I/O and cancellation | Verify cancellation before and during reads, reader lifetime and parity with synchronous results. |
 | 10 | Packaging and release verification | Test GCC, Clang and MSVC, then consume the installed CMake package and compare public API results with C#. |
