@@ -28,6 +28,7 @@ Include `<aspose/imaging/image_info.hpp>` and call `probe(bytes)` to get an `Ima
 | TIFF | Dimensions and bits per sample from the first image directory in either byte order. Distinct directories are counted as pages up to a limit of 65,536. |
 | DjVu | Dimensions from a page INFO chunk. Single-page files report one page. Complete bundled documents count embedded DJVU pages and skip dictionaries and thumbnails. The page count is unknown for indirect or truncated multipage documents. |
 | DICOM | Rows, Columns and Bits Allocated from preamble-bearing files. The reader supports implicit VR little endian and explicit VR in both byte orders. It stops at Pixel Data, an undefined length or 100,000 data set elements. Frame count is unknown. |
+| AVIF and HEIC | Dimensions from the first associated `ispe` property of the primary image. If the association is missing or unusable, the reader uses the largest `ispe` by pixel area. Bit depth and frame count are unknown. |
 | BMP | Dimensions, bits per pixel and one frame. Supports OS/2 core headers and top-down bitmaps. |
 | ICO | Dimensions and bit depth of the first entry, plus the declared image count. A zero dimension byte denotes 256 pixels. |
 | PSD | Dimensions, bits per channel and one frame. |
@@ -52,7 +53,7 @@ ctest --test-dir build -C Release --output-on-failure
 | 4 (complete) | GIF and WebP metadata | Verify palettes, sub-blocks, RIFF padding and frame counts on truncated animations. |
 | 5 (complete) | TIFF and DjVu documents | Verify both TIFF byte orders, directory cycles, bundled documents and page counts. |
 | 6 (complete) | DICOM metadata | Verify transfer syntaxes, pixel dimensions and stopping before pixel data. |
-| 7 | AVIF and HEIC metadata | Verify primary item associations, fallback dimensions and 64-bit box sizes. |
+| 7 (complete) | AVIF and HEIC metadata | Verify primary item associations, fallback dimensions and 64-bit box sizes. |
 | 8 | File paths and synchronous streams | Verify short reads, I/O errors and seeking past large payloads. |
 | 9 | Asynchronous I/O and cancellation | Verify cancellation before and during reads, reader lifetime and parity with synchronous results. |
 | 10 | Packaging and release verification | Test GCC, Clang and MSVC, then consume the installed CMake package and compare public API results with C#. |

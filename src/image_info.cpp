@@ -2,6 +2,7 @@
 #include "dicom.hpp"
 #include "documents.hpp"
 #include "header_values.hpp"
+#include "heif.hpp"
 
 #include <cstdlib>
 
@@ -232,6 +233,8 @@ ImageInfo probe(std::span<const std::uint8_t> data) noexcept {
     case ImageFormat::Gif: read_gif(data, info); break;
     case ImageFormat::WebP: read_webp(data, info); break;
     case ImageFormat::Tiff: detail::read_tiff(data, info); break;
+    case ImageFormat::Avif:
+    case ImageFormat::Heic: detail::read_heif(data, info); break;
     case ImageFormat::Dicom: detail::read_dicom(data, info); break;
     case ImageFormat::DjVu: detail::read_djvu(data, info); break;
     case ImageFormat::Bmp: read_bmp(data, info); break;
