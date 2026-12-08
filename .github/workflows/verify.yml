@@ -1,0 +1,45 @@
+name: Verify C++ package
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.compiler }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: GCC
+            os: ubuntu-24.04
+            cxx: g++
+            generator: Ninja
+          - compiler: Clang
+            os: ubuntu-24.04
+            cxx: clang++
+            generator: Ninja
+          - compiler: MSVC
+            os: windows-2022
+            cxx: cl
+            generator: Visual Studio 17 2022
+    runs-on: ${{ matrix.os }}
+    env:
+      CXX: ${{ matrix.cxx }}
+      CMAKE_GENERATOR: ${{ matrix.generator }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check out the C# reference
+        uses: actions/checkout@v6
+        with:
+          repository: aspose-imaging-foss/Aspose.Imaging.Foss
+          ref: 0f8899ff8372f6fd5b0d374a1c6b532b7c4cf92f
+          path: reference-dotnet
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test library and verify packaged public API
+        run: python verification/verify.py reference-dotnet

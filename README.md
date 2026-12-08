@@ -4,7 +4,7 @@ A staged C++20 port of the [C# image header library at revision 0f8899ff](https:
 
 ## Usage
 
-Link the CMake target `aspose::imaging` after including this project with `add_subdirectory`. The detector accepts a borrowed byte span, examines at most 132 bytes and performs no heap allocation. An incomplete or unrecognized signature returns `ImageFormat::Unknown`.
+Link the CMake target `aspose::imaging` from the installed package or include the project with `add_subdirectory`. The detector accepts a borrowed byte span, examines at most 132 bytes and performs no heap allocation. An incomplete or unrecognized signature returns `ImageFormat::Unknown`.
 
 ```cpp
 #include <aspose/imaging/image_format.hpp>
@@ -67,12 +67,34 @@ aspose::imaging::ImageInfo inspect(const std::filesystem::path& path, std::stop_
 
 The optional token comes from a `std::stop_source`. Call `request_stop()` on that source to cancel. A pre-cancelled call leaves the stream position intact and skips opening the file. Cancellation is cooperative. An in-flight blocking stream operation returns before the worker can observe cancellation. `get()` reports cancellation as a `std::system_error` with code `std::errc::operation_canceled` and propagates I/O errors. Destroying the last future for a running worker can wait for completion.
 
-Build and test with CMake 3.20 or later and a C++20 compiler.
+## Build and install
+
+Build with CMake 3.20 or later and a C++20 compiler.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
+cmake --install build --config Release --prefix ./install
+```
+
+Pass the absolute installation prefix in `CMAKE_PREFIX_PATH` when configuring a consumer. The package supplies the static library, public headers, C++20 requirement and threading dependency.
+
+```cmake
+find_package(AsposeImagingFoss 0.1 CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE aspose::imaging)
+```
+
+## Packaging and verification
+
+Run `cpack --config build/CPackConfig.cmake -C Release -B build` to create a binary ZIP for the current platform and toolchain. Extract the ZIP and point `CMAKE_PREFIX_PATH` to the directory containing `include` and the installed library.
+
+The release check runs the library tests, builds the ZIP and compiles a separate consumer against the unpacked installation. It compares detection and all metadata fields with C# on 7,133 distinct inputs covering the 14 formats and unknown data. It exercises byte spans, file paths, seekable streams and forward-only streams, including the asynchronous API. GitHub Actions runs this check with GCC and Clang on Linux and MSVC on Windows.
+
+To reproduce it, use Python 3, Git and the .NET 10 SDK alongside the C++ toolchain. Pass a C# checkout containing the pinned revision. The check writes the verified archive to the build directory.
+
+```sh
+python verification/verify.py ../Aspose.Imaging.Foss --build-dir build-release
 ```
 
 ## Porting milestones
@@ -88,4 +110,4 @@ ctest --test-dir build -C Release --output-on-failure
 | 7 (complete) | AVIF and HEIC metadata | Verify primary item associations, fallback dimensions and 64-bit box sizes. |
 | 8 (complete) | File paths and synchronous streams | Verify short reads, I/O errors and seeking past large payloads. |
 | 9 (complete) | Asynchronous I/O and cancellation | Verify cancellation before and during reads, reader lifetime and parity with synchronous results. |
-| 10 | Packaging and release verification | Test GCC, Clang and MSVC, then consume the installed CMake package and compare public API results with C#. |
+| 10 (implemented) | Packaging and release verification | Test GCC, Clang and MSVC, then consume the installed CMake package and compare public API results with C#. |
