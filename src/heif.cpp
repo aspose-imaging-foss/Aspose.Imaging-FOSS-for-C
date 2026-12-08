@@ -6,16 +6,15 @@
 
 namespace aspose::imaging::detail {
 namespace {
-using Bytes = std::span<const std::uint8_t>;
 constexpr std::size_t max_property_index = 0x7fff;
 using PropertyIndices = std::bitset<max_property_index + 1>;
 
 struct Box {
-    std::string_view type;
+    ChunkType type;
     Bytes payload;
 };
 
-std::optional<Box> next_box(Bytes& siblings) noexcept {
+std::optional<Box> next_box(Bytes& siblings) {
     if (siblings.size() < 8) return std::nullopt;
     const auto type = chunk_type(siblings, 4);
     std::uint64_t size = be32(siblings, 0);
@@ -28,20 +27,20 @@ std::optional<Box> next_box(Bytes& siblings) noexcept {
         size = (std::uint64_t{be32(siblings, 8)} << 32) | be32(siblings, 12);
     }
     if (size < header) return std::nullopt;
-    const auto end = static_cast<std::size_t>(std::min<std::uint64_t>(size, siblings.size()));
+    const auto end = std::min(size, siblings.size());
     const auto payload = siblings.subspan(header, end - header);
     siblings = siblings.subspan(end);
     return Box{type, payload};
 }
 
-Bytes find_child(Bytes siblings, std::string_view type) noexcept {
+Bytes find_child(Bytes siblings, std::string_view type) {
     while (const auto box = next_box(siblings)) {
         if (box->type == type) return box->payload;
     }
     return {};
 }
 
-std::optional<std::uint32_t> primary_id(Bytes meta_children) noexcept {
+std::optional<std::uint32_t> primary_id(Bytes meta_children) {
     const auto pitm = find_child(meta_children, "pitm");
     if (pitm.size() < 6 || pitm.size() > 64) return std::nullopt;
     if (pitm[0] == 0) return be16(pitm, 4);
@@ -51,7 +50,7 @@ std::optional<std::uint32_t> primary_id(Bytes meta_children) noexcept {
 
 // Return the first usable property in the primary item's first entry in this ipma.
 std::optional<unsigned> associated_index(Bytes data, std::uint32_t primary,
-                                         const PropertyIndices& valid) noexcept {
+                                         const PropertyIndices& valid) {
     if (data.size() < 8 || data.size() > 1024 * 1024) return std::nullopt;
     const std::size_t id_size = data[0] == 0 ? 2 : 4;
     const std::size_t index_size = (data[3] & 1) ? 2 : 1;
@@ -76,7 +75,7 @@ std::optional<unsigned> associated_index(Bytes data, std::uint32_t primary,
 }
 } // namespace
 
-void read_heif(Bytes data, ImageInfo& info) noexcept {
+void read_heif(Bytes data, ImageInfo& info) {
     const auto meta = find_child(data, "meta");
     if (meta.size() < 4) return;
     const auto children = meta.subspan(4); // FullBox version and flags precede the children.
@@ -105,7 +104,12 @@ void read_heif(Bytes data, ImageInfo& info) noexcept {
             if (const auto index = associated_index(box->payload, *primary, valid)) {
                 // Revisit the indexed property instead of storing every ispe payload.
                 properties = ipco;
-                for (unsigned i = 0; i < *index; ++i) chosen = next_box(properties)->payload;
+                for (unsigned i = 0; i < *index; ++i) {
+                    const auto property = next_box(properties);
+                    if (!property) return;
+                    chosen = property->payload;
+                }
+                if (chosen.size() < 12) return;
                 break;
             }
         }

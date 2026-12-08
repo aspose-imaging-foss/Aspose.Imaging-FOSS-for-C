@@ -1,6 +1,6 @@
 # Aspose.Imaging FOSS for C++
 
-A staged C++20 port of the [C# image header library at revision 0f8899ff](https://github.com/aspose-imaging-foss/Aspose.Imaging.Foss/tree/0f8899ff8372f6fd5b0d374a1c6b532b7c4cf92f). The library provides in-memory format detection for PNG (including APNG), JPEG, GIF, BMP, WebP, ICO, TIFF, PSD, EMF, WMF, DICOM, DjVu, AVIF and HEIC.
+A staged C++20 port of the [C# image header library at revision 0f8899ff](https://github.com/aspose-imaging-foss/Aspose.Imaging.Foss/tree/0f8899ff8372f6fd5b0d374a1c6b532b7c4cf92f). The library provides format detection and header probing for PNG (including APNG), JPEG, GIF, BMP, WebP, ICO, TIFF, PSD, EMF, WMF, DICOM, DjVu, AVIF and HEIC.
 
 ## Usage
 
@@ -35,6 +35,23 @@ Include `<aspose/imaging/image_info.hpp>` and call `probe(bytes)` to get an `Ima
 | EMF | Dimensions from inclusive device bounds and one frame. |
 | WMF | Placeable headers with nonzero units per inch give dimensions at 96 DPI and one frame. Standard headers identify the format only. |
 
+### Files and synchronous streams
+
+Use `probe_file(path)` or `detect_format_file(path)` with a `std::filesystem::path`. Both open the file in binary mode. For an existing binary `std::istream`, call `probe(stream)` or `detect_format(stream)`.
+
+```cpp
+#include <aspose/imaging/image_info.hpp>
+#include <fstream>
+
+auto info = aspose::imaging::probe_file("image.heic");
+std::ifstream input("image.dcm", std::ios::binary);
+auto format = aspose::imaging::detect_format(input);
+```
+
+Seekable streams are read from the beginning. The probe uses the stream length and seeks directly to metadata. On forward-only streams, detection consumes up to 132 bytes from the current position, and probing buffers the remaining input in memory. To get both format and metadata from a forward-only stream, call `probe` once and use `info.format`.
+
+The caller retains ownership of the stream. Its position may change. File-open failures, failed seeks and an unexpected EOF inside a known-length input raise `std::ios_base::failure`. Exceptions from the stream buffer propagate to the caller. Truncated image headers return the metadata available within the input.
+
 Build and test with CMake 3.20 or later and a C++20 compiler.
 
 ```sh
@@ -54,6 +71,6 @@ ctest --test-dir build -C Release --output-on-failure
 | 5 (complete) | TIFF and DjVu documents | Verify both TIFF byte orders, directory cycles, bundled documents and page counts. |
 | 6 (complete) | DICOM metadata | Verify transfer syntaxes, pixel dimensions and stopping before pixel data. |
 | 7 (complete) | AVIF and HEIC metadata | Verify primary item associations, fallback dimensions and 64-bit box sizes. |
-| 8 | File paths and synchronous streams | Verify short reads, I/O errors and seeking past large payloads. |
+| 8 (complete) | File paths and synchronous streams | Verify short reads, I/O errors and seeking past large payloads. |
 | 9 | Asynchronous I/O and cancellation | Verify cancellation before and during reads, reader lifetime and parity with synchronous results. |
 | 10 | Packaging and release verification | Test GCC, Clang and MSVC, then consume the installed CMake package and compare public API results with C#. |

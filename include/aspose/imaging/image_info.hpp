@@ -16,4 +16,8 @@ struct ImageInfo {
 // Returns the detected format and any metadata available from the header.
 [[nodiscard]] ImageInfo probe(std::span<const std::uint8_t> data) noexcept;
 
+// Borrows the stream. A forward-only stream is buffered from its current position.
+[[nodiscard]] ImageInfo probe(std::istream& stream);
+[[nodiscard]] ImageInfo probe_file(const std::filesystem::path& path);
+
 } // namespace aspose::imaging

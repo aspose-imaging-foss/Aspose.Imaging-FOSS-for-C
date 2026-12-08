@@ -6,7 +6,6 @@
 
 namespace aspose::imaging::detail {
 namespace {
-using Bytes = std::span<const std::uint8_t>;
 constexpr std::int32_t max_ifds = 65536;
 
 struct Tiff {
@@ -14,13 +13,13 @@ struct Tiff {
     decltype(&be16) u16;
     decltype(&be32) u32;
 
-    bool has_directory(std::uint32_t offset) const noexcept {
+    bool has_directory(std::uint32_t offset) const {
         return offset != 0 && offset < data.size() && data.size() - offset >= 2;
     }
 
     // An IFD counts as soon as its entry count is readable. A truncated table
     // has no readable link to a subsequent directory.
-    std::uint32_t next(std::uint32_t offset) const noexcept {
+    std::uint32_t next(std::uint32_t offset) const {
         if (offset == 0) return 0;
         const auto dir = data.subspan(offset);
         const auto link = 2 + std::size_t{12} * u16(dir, 0);
@@ -29,7 +28,7 @@ struct Tiff {
         return has_directory(target) ? target : 0;
     }
 
-    std::optional<std::int32_t> first_value(Bytes entry) const noexcept {
+    std::optional<std::int32_t> first_value(Bytes entry) const {
         const auto type = u16(entry, 2);
         const auto count = u32(entry, 4);
         if ((type != 3 && type != 4) || count == 0) return std::nullopt;
@@ -43,7 +42,7 @@ struct Tiff {
         return positive(size == 2 ? u16(value, 0) : u32(value, 0));
     }
 
-    std::int32_t page_count(std::uint32_t first) const noexcept {
+    std::int32_t page_count(std::uint32_t first) const {
         // Floyd's cycle detection keeps the noexcept probe allocation-free.
         auto slow = first;
         auto fast = first;
@@ -67,16 +66,16 @@ struct Tiff {
 };
 
 struct Chunk {
-    std::string_view id;
+    ChunkType id;
     Bytes available;
     std::uint64_t start;
     std::uint32_t size;
 };
 
-std::optional<Chunk> next_chunk(Bytes data, std::uint64_t& pos, std::uint64_t end) noexcept {
+std::optional<Chunk> next_chunk(Bytes data, std::uint64_t& pos, std::uint64_t end) {
     const auto limit = std::min<std::uint64_t>(end, data.size());
     if (pos > limit || limit - pos < 8) return std::nullopt;
-    const auto bytes = data.subspan(static_cast<std::size_t>(pos));
+    const auto bytes = data.subspan(pos);
     const auto size = be32(bytes, 4);
     const auto start = pos + 8;
     pos = size == 0 ? end : start + size + (size % 2);
@@ -84,7 +83,7 @@ std::optional<Chunk> next_chunk(Bytes data, std::uint64_t& pos, std::uint64_t en
     return Chunk{chunk_type(bytes, 0), bytes.subspan(8), start, size};
 }
 
-void page_dimensions(Bytes data, std::uint64_t pos, std::uint64_t end, ImageInfo& info) noexcept {
+void page_dimensions(Bytes data, std::uint64_t pos, std::uint64_t end, ImageInfo& info) {
     info.width.reset();
     info.height.reset();
     while (const auto chunk = next_chunk(data, pos, end)) {
@@ -98,14 +97,14 @@ void page_dimensions(Bytes data, std::uint64_t pos, std::uint64_t end, ImageInfo
 }
 } // namespace
 
-void read_tiff(Bytes data, ImageInfo& info) noexcept {
+void read_tiff(Bytes data, ImageInfo& info) {
     const bool big = data[0] == 'M';
     const Tiff tiff{data, big ? be16 : le16, big ? be32 : le32};
     // The reference zero-fills missing bytes of the initial offset.
     std::array<std::uint8_t, 4> field{};
     const auto prefix = data.subspan(4);
-    std::copy_n(prefix.begin(), std::min(prefix.size(), field.size()), field.begin());
-    const auto first = tiff.u32(field, 0);
+    prefix.read(0, std::span(field).first(std::min<std::uint64_t>(prefix.size(), field.size())));
+    const auto first = tiff.u32(Bytes{field}, 0);
     if (!tiff.has_directory(first)) return;
     const auto dir = data.subspan(first);
     const auto count = tiff.u16(dir, 0);
@@ -122,7 +121,7 @@ void read_tiff(Bytes data, ImageInfo& info) noexcept {
     info.frame_count = tiff.page_count(first);
 }
 
-void read_djvu(Bytes data, ImageInfo& info) noexcept {
+void read_djvu(Bytes data, ImageInfo& info) {
     if (data.size() < 16) return;
     const auto form = chunk_type(data, 12);
     const auto end = std::uint64_t{12} + be32(data, 8);

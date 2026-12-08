@@ -3,24 +3,25 @@
 
 namespace aspose::imaging::detail {
 namespace {
-using Bytes = std::span<const std::uint8_t>;
 enum class Syntax { explicit_little, implicit_little, explicit_big };
 
-bool uses_long_length(std::string_view vr) noexcept {
+bool uses_long_length(std::string_view vr) {
     return vr == "OB" || vr == "OW" || vr == "OF" || vr == "OD" || vr == "OL" ||
            vr == "SQ" || vr == "UC" || vr == "UR" || vr == "UT" || vr == "UN";
 }
 
 // The cursor starts at the tag. Advance only when the entire element fits.
-bool take_element(Bytes& data, Syntax syntax, Bytes& value) noexcept {
+bool take_element(Bytes& data, Syntax syntax, Bytes& value) {
     if (data.size() < 8) return false;
-    std::size_t header = 8;
+    std::uint64_t header = 8;
     std::uint32_t length;
     if (syntax == Syntax::implicit_little) {
         length = le32(data, 4);
     } else {
         const bool big = syntax == Syntax::explicit_big;
-        std::string_view vr{reinterpret_cast<const char*>(data.data() + 4), 2};
+        std::array<std::uint8_t, 2> field;
+        data.read(4, field);
+        std::string_view vr{reinterpret_cast<const char*>(field.data()), field.size()};
         if (uses_long_length(vr)) {
             header = 12;
             if (data.size() < header) return false;
@@ -35,8 +36,11 @@ bool take_element(Bytes& data, Syntax syntax, Bytes& value) noexcept {
     return true;
 }
 
-Syntax syntax_from_uid(Bytes value) noexcept {
-    std::string_view uid{reinterpret_cast<const char*>(value.data()), value.size()};
+Syntax syntax_from_uid(Bytes value) {
+    std::array<std::uint8_t, 64> field;
+    const auto size = static_cast<std::size_t>(value.size());
+    value.read(0, std::span(field).first(size));
+    std::string_view uid{reinterpret_cast<const char*>(field.data()), size};
     while (!uid.empty() && (uid.back() == '\0' || uid.back() == ' ')) uid.remove_suffix(1);
     if (uid == "1.2.840.10008.1.2") return Syntax::implicit_little;
     if (uid == "1.2.840.10008.1.2.2") return Syntax::explicit_big;
@@ -44,7 +48,7 @@ Syntax syntax_from_uid(Bytes value) noexcept {
 }
 } // namespace
 
-void read_dicom(Bytes data, ImageInfo& info) noexcept {
+void read_dicom(Bytes data, ImageInfo& info) {
     data = data.subspan(132); // Detection guarantees the preamble and DICM signature.
     auto syntax = Syntax::explicit_little;
     Bytes value;

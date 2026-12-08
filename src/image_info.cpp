@@ -3,21 +3,22 @@
 #include "documents.hpp"
 #include "header_values.hpp"
 #include "heif.hpp"
+#include "probe.hpp"
 
 #include <cstdlib>
 
 namespace aspose::imaging {
 namespace {
+using detail::Bytes;
 using detail::chunk_type;
 using detail::positive;
 using detail::be16;
 using detail::be32;
 using detail::le16;
 using detail::le32;
-using Bytes = std::span<const std::uint8_t>;
 
-void read_jpeg(Bytes data, ImageInfo& info) noexcept {
-    std::size_t pos = 2; // Skip the start-of-image marker.
+void read_jpeg(Bytes data, ImageInfo& info) {
+    std::uint64_t pos = 2; // Skip the start-of-image marker.
     while (pos < data.size()) {
         while (pos < data.size() && data[pos] != 0xff) ++pos;
         while (pos < data.size() && data[pos] == 0xff) ++pos;
@@ -45,7 +46,7 @@ void read_jpeg(Bytes data, ImageInfo& info) noexcept {
     }
 }
 
-void read_png(Bytes data, ImageInfo& info) noexcept {
+void read_png(Bytes data, ImageInfo& info) {
     if (data.size() < 25 || be32(data, 8) != 13 || chunk_type(data, 12) != "IHDR") return;
     info.width = positive(be32(data, 16));
     info.height = positive(be32(data, 20));
@@ -65,16 +66,16 @@ void read_png(Bytes data, ImageInfo& info) noexcept {
             if (length == 8) info.frame_count = positive(be32(chunks, 8));
             return;
         }
-        chunks = chunks.subspan(std::size_t{12} + length);
+        chunks = chunks.subspan(std::uint64_t{12} + length);
     }
 }
 
-std::size_t gif_palette_size(std::uint8_t flags) noexcept {
+std::size_t gif_palette_size(std::uint8_t flags) {
     return (flags & 0x80) == 0 ? 0 : (6u << (flags & 7));
 }
 
 // Each sub-block has a one-byte length. Zero terminates the series.
-bool skip_gif_subblocks(Bytes& blocks) noexcept {
+bool skip_gif_subblocks(Bytes& blocks) {
     while (!blocks.empty()) {
         const auto length = blocks.front();
         blocks = blocks.subspan(1);
@@ -85,7 +86,7 @@ bool skip_gif_subblocks(Bytes& blocks) noexcept {
     return false;
 }
 
-void read_gif(Bytes data, ImageInfo& info) noexcept {
+void read_gif(Bytes data, ImageInfo& info) {
     if (data.size() < 13) return;
     info.width = positive(le16(data, 6));
     info.height = positive(le16(data, 8));
@@ -110,13 +111,13 @@ void read_gif(Bytes data, ImageInfo& info) noexcept {
     info.frame_count = positive(frames);
 }
 
-std::optional<std::int32_t> webp_frames(Bytes data) noexcept {
+std::optional<std::int32_t> webp_frames(Bytes data) {
     const auto riff_end = std::uint64_t{8} + le32(data, 4);
     const std::uint64_t vp8x_size = le32(data, 16);
     const auto start = 20 + vp8x_size + vp8x_size % 2;
     if (vp8x_size < 10 || start > riff_end || riff_end > data.size()) return std::nullopt;
 
-    auto chunks = data.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(riff_end - start));
+    auto chunks = data.subspan(start, riff_end - start);
     bool has_animation_header = false;
     std::int32_t frames = 0;
     while (!chunks.empty()) {
@@ -132,16 +133,16 @@ std::optional<std::int32_t> webp_frames(Bytes data) noexcept {
             if (!has_animation_header || size < 24) return std::nullopt;
             ++frames;
         }
-        chunks = chunks.subspan(static_cast<std::size_t>(advance));
+        chunks = chunks.subspan(advance);
     }
     return positive(frames);
 }
 
-std::int32_t le24(Bytes data, std::size_t pos) noexcept {
+std::int32_t le24(Bytes data, std::size_t pos) {
     return le16(data, pos) | (std::int32_t{data[pos + 2]} << 16);
 }
 
-void read_webp(Bytes data, ImageInfo& info) noexcept {
+void read_webp(Bytes data, ImageInfo& info) {
     if (data.size() < 16) return;
     const auto type = chunk_type(data, 12);
     if (type == "VP8 ") {
@@ -167,7 +168,7 @@ void read_webp(Bytes data, ImageInfo& info) noexcept {
     info.frame_count = 1;
 }
 
-void read_bmp(Bytes data, ImageInfo& info) noexcept {
+void read_bmp(Bytes data, ImageInfo& info) {
     // Detection guarantees the complete DIB size field.
     if (le32(data, 14) == 12) {
         if (data.size() < 26) return;
@@ -184,7 +185,7 @@ void read_bmp(Bytes data, ImageInfo& info) noexcept {
     info.frame_count = 1;
 }
 
-void read_ico(Bytes data, ImageInfo& info) noexcept {
+void read_ico(Bytes data, ImageInfo& info) {
     if (data.size() < 14) return;
     const auto count = le16(data, 4);
     if (count == 0) return;
@@ -194,7 +195,7 @@ void read_ico(Bytes data, ImageInfo& info) noexcept {
     info.frame_count = count;
 }
 
-void read_psd(Bytes data, ImageInfo& info) noexcept {
+void read_psd(Bytes data, ImageInfo& info) {
     if (data.size() < 24) return;
     info.height = positive(be32(data, 14));
     info.width = positive(be32(data, 18));
@@ -202,7 +203,7 @@ void read_psd(Bytes data, ImageInfo& info) noexcept {
     info.frame_count = 1;
 }
 
-void read_emf(Bytes data, ImageInfo& info) noexcept {
+void read_emf(Bytes data, ImageInfo& info) {
     // Detection requires 44 bytes. Widen before subtracting signed bounds.
     const auto coord = [&](std::size_t pos) -> std::int64_t {
         return static_cast<std::int32_t>(le32(data, pos));
@@ -212,7 +213,7 @@ void read_emf(Bytes data, ImageInfo& info) noexcept {
     info.frame_count = 1;
 }
 
-void read_wmf(Bytes data, ImageInfo& info) noexcept {
+void read_wmf(Bytes data, ImageInfo& info) {
     if (data.size() < 16 || le32(data, 0) != 0xd7cdc69aU) return;
     const auto units_per_inch = le16(data, 14);
     if (units_per_inch == 0) return;
@@ -225,8 +226,8 @@ void read_wmf(Bytes data, ImageInfo& info) noexcept {
 }
 } // namespace
 
-ImageInfo probe(std::span<const std::uint8_t> data) noexcept {
-    ImageInfo info{detect_format(data)};
+ImageInfo detail::probe_format(Bytes data, ImageFormat format) {
+    ImageInfo info{format};
     switch (info.format) {
     case ImageFormat::Jpeg: read_jpeg(data, info); break;
     case ImageFormat::Png: read_png(data, info); break;
@@ -245,5 +246,9 @@ ImageInfo probe(std::span<const std::uint8_t> data) noexcept {
     default: break;
     }
     return info;
+}
+
+ImageInfo probe(std::span<const std::uint8_t> data) noexcept {
+    return detail::probe_format(data, detect_format(data));
 }
 } // namespace aspose::imaging

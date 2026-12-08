@@ -1,5 +1,6 @@
 #include <aspose/imaging/image_format.hpp>
 #include "header_values.hpp"
+#include "probe.hpp"
 
 #include <algorithm>
 #include <array>
@@ -39,7 +40,7 @@ ImageFormat detect_format(std::span<const std::uint8_t> data) noexcept {
     if (data.empty()) {
         return ImageFormat::Unknown;
     }
-    data = data.first(std::min<std::size_t>(132, data.size()));
+    data = data.first(std::min(detail::signature_size, data.size()));
     const std::string_view header{reinterpret_cast<const char*>(data.data()), data.size()};
 
     // Preserve C# handler priority when several signatures occur in the same header.
@@ -66,7 +67,7 @@ ImageFormat detect_format(std::span<const std::uint8_t> data) noexcept {
                                   (data[5] == 1 || data[5] == 3);
         if (standard_wmf || header.starts_with("\x9a\xc6\xcd\xd7"sv)) return ImageFormat::Wmf;
     }
-    if (header.size() == 132 && header.substr(128) == "DICM") return ImageFormat::Dicom;
+    if (header.size() == detail::signature_size && header.substr(128) == "DICM") return ImageFormat::Dicom;
     if (header.starts_with("AT&TFORM")) return ImageFormat::DjVu;
     return file_type(header, data);
 }
